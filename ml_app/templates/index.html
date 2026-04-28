@@ -1,0 +1,326 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-left">
+    <div class="hero-eyebrow">Deepfake Intelligence Platform</div>
+    <h1 class="hero-title">Is it<br/><em>real</em><br/>or fake?</h1>
+    <p class="hero-body">
+      Upload any video and our 3-model ViT ensemble will analyze
+      facial frames to detect AI-generated or manipulated content with high accuracy.
+    </p>
+    <a href="#upload" class="hero-cta">Analyze a Video &rarr;</a>
+    <div style="margin-top:1.2rem;">
+      <a href="{% url 'ml_app:image_home' %}" style="font-family:'DM Mono',monospace;font-size:0.75rem;letter-spacing:1px;color:var(--ink2);text-decoration:none;">
+        &#8594; Switch to Image Detection
+      </a>
+    </div>
+  </div>
+
+  <div class="hero-right" id="upload">
+    <div class="upload-card">
+      <!-- Card header -->
+      <div style="padding:1.2rem 1.2rem 0;border-bottom:1px solid var(--border);padding-bottom:1rem">
+        <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:4px">Upload Video</div>
+        <div style="font-size:0.88rem;color:var(--ink2)">Supported: MP4, AVI, MOV, MKV, WebM &mdash; max 100 MB</div>
+      </div>
+
+      <!-- Form -->
+      <form method="POST" enctype="multipart/form-data" id="upload-form">
+        {% csrf_token %}
+
+        <!-- Django errors -->
+        {% if form.upload_video_file.errors %}
+          {% for err in form.upload_video_file.errors %}
+            <div class="dj-alert">&#9888; {{ err }}</div>
+          {% endfor %}
+        {% endif %}
+        {% if form.sequence_length.errors %}
+          {% for err in form.sequence_length.errors %}
+            <div class="dj-alert">&#9888; {{ err }}</div>
+          {% endfor %}
+        {% endif %}
+
+        <!-- Drop zone -->
+        <div class="drop-zone" id="drop-zone"
+             ondragover="onDragOver(event)"
+             ondragleave="onDragLeave()"
+             ondrop="onDrop(event)"
+             onclick="document.getElementById('file-input').click()">
+          <input type="file" id="file-input" name="{{ form.upload_video_file.html_name }}"
+                 accept="video/*" hidden onchange="onFileSelect(event)"/>
+          <div class="drop-icon">&#127916;</div>
+          <div class="drop-title">Drop video here</div>
+          <div class="drop-sub">or click to browse</div>
+          <div class="fmt-tags">
+            <span class="fmt">MP4</span>
+            <span class="fmt">AVI</span>
+            <span class="fmt">MKV</span>
+            <span class="fmt">WEBM</span>
+            <span class="fmt">MOV</span>
+          </div>
+        </div>
+
+        <!-- Preview -->
+        <div id="preview-wrap">
+          <video id="preview-vid" controls>
+            <source id="vid-src" src="">
+          </video>
+          <div class="preview-badge">VIDEO</div>
+        </div>
+
+        <!-- Sequence length (hidden int field + styled slider) -->
+        <input type="number" id="{{ form.sequence_length.id_for_label }}"
+               name="{{ form.sequence_length.html_name }}" hidden/>
+        <div class="seq-row" id="seq-row">
+          <div class="seq-label">
+            <span>FRAMES TO ANALYZE</span>
+            <span id="seq-val">20</span>
+          </div>
+          <input type="range" class="seq-slider" id="seq-slider"
+                 min="0" max="5" value="1"
+                 oninput="updateSeq(this.value)"/>
+          <div style="display:flex;justify-content:space-between;margin-top:4px">
+            <span style="font-family:'DM Mono',monospace;font-size:0.6rem;color:var(--ink2)">10</span>
+            <span style="font-family:'DM Mono',monospace;font-size:0.6rem;color:var(--ink2)">100</span>
+          </div>
+
+          <!-- Smart hint box -->
+          <div id="seq-hint" style="margin-top:0.75rem;padding:0.6rem 0.9rem;background:var(--bg2);border:1px solid var(--border);border-radius:8px;font-size:0.75rem;color:var(--ink2);line-height:1.5;">
+            <span id="seq-hint-icon">⚡</span>
+            <span id="seq-hint-text">Good for short clips (under 15 sec) — fast analysis.</span>
+            <div id="seq-hint-note" style="margin-top:3px;font-size:0.68rem;opacity:0.7;">
+              Higher is not always better — too many frames just repeats similar faces and slows things down.
+            </div>
+          </div>
+        </div>
+
+        <!-- Analyze button -->
+        <button id="analyze-btn" type="submit">ANALYZE VIDEO &rarr;</button>
+
+        <!-- Loading (hidden by default; shown via JS when submitting) -->
+        <div id="loading">
+          <div class="spin"></div>
+          <div class="load-txt" id="load-txt">UPLOADING…</div>
+          <div class="load-sub" id="load-sub">Please wait while we process your video</div>
+          <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
+
+        <!-- Error -->
+        <div id="err"></div>
+      </form>
+    </div><!-- /upload-card -->
+  </div><!-- /hero-right -->
+</section>
+
+<!-- STATS BAR -->
+<div class="stats">
+  <div class="stat"><div class="stat-n">97%</div><div class="stat-l">Peak Accuracy</div></div>
+  <div class="stat"><div class="stat-n">3</div><div class="stat-l">AI Models (Ensemble)</div></div>
+  <div class="stat"><div class="stat-n">100</div><div class="stat-l">Max Frames Supported</div></div>
+  <div class="stat"><div class="stat-n">6</div><div class="stat-l">Video Formats</div></div>
+</div>
+
+<div class="divider"></div>
+
+<!-- IMAGE DETECTION PROMO -->
+<div class="section" style="text-align:center;">
+  <div class="section-tag">Also available</div>
+  <h2 class="section-h">Got a photo<br/>instead of a video?</h2>
+  <p class="section-p" style="max-width:520px;margin:0 auto 2rem;">
+    Our Image Deepfake Detector runs the same ViT neural network on a single photo —
+    detecting synthetic faces, GAN artifacts, and face-swap edges in seconds.
+  </p>
+  <a href="{% url 'ml_app:image_home' %}" class="hero-cta" style="display:inline-block;">
+    Try Image Detection &rarr;
+  </a>
+</div>
+
+<div class="divider"></div>
+
+<!-- ABOUT DEEPFAKES -->
+<div class="section" id="about">
+  <div class="section-tag">Section 01 — What are deepfakes</div>
+  <h2 class="section-h">Synthetic media<br/>made by machines.</h2>
+  <p class="section-p">
+    Deepfakes are AI-generated images, videos, or audio that convincingly replace
+    one person's likeness with another's. Built using Generative Adversarial Networks (GANs),
+    they're becoming indistinguishable from reality — making detection tools more critical than ever.
+  </p>
+  <div class="grid-3">
+    <div class="g-card"><div class="g-icon">🤖</div><div class="g-title">AI-Generated Media</div><div class="g-text">Neural networks trained on thousands of real images blend facial features seamlessly into target footage with photorealistic quality.</div></div>
+    <div class="g-card"><div class="g-icon">🎭</div><div class="g-title">Face Swapping</div><div class="g-text">The most common type — replaces a person's face in video while maintaining expressions, lighting, and natural movement.</div></div>
+    <div class="g-card"><div class="g-icon">🔊</div><div class="g-title">Voice Cloning</div><div class="g-text">AI can clone voices from just seconds of audio, creating synthetic speech that mimics any person's exact tone and cadence.</div></div>
+    <div class="g-card"><div class="g-icon">📸</div><div class="g-title">Synthetic Identities</div><div class="g-text">Diffusion models create photorealistic portraits of people who don't exist, used to build fake social and professional profiles.</div></div>
+    <div class="g-card"><div class="g-icon">🎬</div><div class="g-title">Reenactment</div><div class="g-text">A source actor's facial movements drive a target person's face — making someone appear to say or do things they never did.</div></div>
+    <div class="g-card"><div class="g-icon">🧬</div><div class="g-title">Body Deepfakes</div><div class="g-text">Beyond faces — full body pose transfer and clothing swaps are increasingly possible, extending the scope of synthetic media.</div></div>
+  </div>
+</div>
+
+<div style="background:var(--bg2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+<div class="section">
+  <div class="section-tag">Section 02 — How they're made</div>
+  <h2 class="section-h">Four steps from<br/>real to <em style="font-style:italic;color:var(--accent)">fake.</em></h2>
+  <div class="steps">
+    <div class="step"><div class="step-n">01</div><div><div class="step-h">Data Collection</div><div class="step-p">Hundreds to thousands of images or video frames of the target face are collected, annotated, and preprocessed for training.</div></div></div>
+    <div class="step"><div class="step-n">02</div><div><div class="step-h">Encoder Training</div><div class="step-p">Two autoencoders share an encoder but have separate decoders — one per face. The shared encoder learns a unified "face space."</div></div></div>
+    <div class="step"><div class="step-n">03</div><div><div class="step-h">GAN Adversarial Loop</div><div class="step-p">A Generator creates fake frames; a Discriminator tries to catch them. They compete iteratively until outputs reach photorealistic quality.</div></div></div>
+    <div class="step"><div class="step-n">04</div><div><div class="step-h">Blending & Post-processing</div><div class="step-p">Generated faces are composited back into the original video with color grading, sharpening, and mask refinement for a seamless result.</div></div></div>
+  </div>
+</div>
+</div>
+
+<!-- RISKS -->
+<div class="section" id="risks">
+  <div class="section-tag">Section 03 — The dangers</div>
+  <h2 class="section-h">Why deepfakes<br/>are dangerous.</h2>
+  <p class="section-p">As deepfake tools become accessible to anyone, their misuse poses serious threats to individuals, institutions, and democratic systems worldwide.</p>
+  <div class="risk-grid">
+    <div class="risk-card"><div class="risk-icon">📰</div><div class="risk-title">Misinformation</div><div class="risk-text">Fabricated videos of politicians or public figures spread false narratives, influence elections, and erode trust in legitimate media.</div></div>
+    <div class="risk-card"><div class="risk-icon">💳</div><div class="risk-title">Financial Fraud</div><div class="risk-text">Deepfake voice and video calls impersonate executives, directing employees to transfer funds. Losses from such scams run into millions globally.</div></div>
+    <div class="risk-card"><div class="risk-icon">🪪</div><div class="risk-title">Identity Theft</div><div class="risk-text">Synthetic identities bypass KYC verification systems, enabling criminals to open bank accounts and commit crimes under a stolen face.</div></div>
+    <div class="risk-card"><div class="risk-icon">⚖️</div><div class="risk-title">Legal & Ethical Harm</div><div class="risk-text">Non-consensual intimate deepfakes, fabricated legal evidence, and targeted harassment campaigns represent severe violations of dignity and law.</div></div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- STAY SAFE -->
+<div style="background:var(--bg2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+<div class="section" id="safety">
+  <div class="section-tag">Section 04 — Protect yourself</div>
+  <h2 class="section-h">How to stay safe<br/>from deepfakes.</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-n">01</div>
+      <div><div class="step-h">Verify the Source</div><div class="step-p">Before sharing any media, trace it back to its original source. Cross-reference with established news organizations and official channels. Fakes spread fastest when shared without verification.</div></div>
+    </div>
+    <div class="step">
+      <div class="step-n">02</div>
+      <div><div class="step-h">Look for Inconsistencies</div><div class="step-p">Watch for unnatural blinking, blurry face edges, lighting mismatches, skin texture anomalies, or audio that doesn't perfectly sync with lip movements.</div></div>
+    </div>
+    <div class="step">
+      <div class="step-n">03</div>
+      <div><div class="step-h">Use Detection Tools</div><div class="step-p">Tools like DeepTrace use AI models trained specifically to detect deepfake artifacts invisible to the human eye. Run suspicious media through detectors before drawing conclusions.</div></div>
+    </div>
+    <div class="step">
+      <div class="step-n">04</div>
+      <div><div class="step-h">Question Emotional Content</div><div class="step-p">Deepfakes are engineered to trigger strong reactions. If content makes you immediately outraged or shocked, that's a signal to pause, verify, and think critically before acting.</div></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="divider"></div>
+
+<!-- FUTURE -->
+<div class="section" id="future">
+  <div class="section-tag">Section 05 — What's next</div>
+  <h2 class="section-h">The future of<br/>deepfake detection.</h2>
+  <p class="section-p">Detection technology is evolving rapidly to keep pace with increasingly sophisticated generation methods. Here's what's coming next.</p>
+  <div class="future-grid">
+    <div class="f-card"><div class="f-icon">📹</div><div class="f-title">Real-Time Detection</div><div class="f-text">Live analysis during video calls to flag synthetic faces without interrupting the conversation.</div></div>
+    <div class="f-card"><div class="f-icon">🌐</div><div class="f-title">Social Media Integration</div><div class="f-text">Platform-level scanning that auto-labels deepfake posts before they go viral.</div></div>
+    <div class="f-card"><div class="f-icon">🔗</div><div class="f-title">Blockchain Provenance</div><div class="f-text">Cryptographic content credentials (C2PA) embedded at capture time to verify media authenticity end-to-end.</div></div>
+    <div class="f-card"><div class="f-icon">📱</div><div class="f-title">On-Device AI</div><div class="f-text">Lightweight models running on smartphones for private, offline detection without sending data to servers.</div></div>
+    <div class="f-card"><div class="f-icon">🎙️</div><div class="f-title">Audio Detection</div><div class="f-text">Extending detection to audio-only deepfakes — identifying AI-cloned voices in calls and messages.</div></div>
+    <div class="f-card"><div class="f-icon">🧠</div><div class="f-title">Multimodal Analysis</div><div class="f-text">Cross-modal verification of audio, video, and text simultaneously to catch inconsistencies single-modality detectors miss.</div></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block js_scripts %}
+<script>
+const SEQ_VALUES = [10,20,40,60,80,100];
+let selectedFile = null;
+
+const SEQ_HINTS = [
+  { icon: '⚡', text: 'Good for very short clips (under 10 sec) — fastest analysis.', color: '#2ecc71' },
+  { icon: '✅', text: 'Recommended for clips under 15 sec — fast and accurate.', color: '#2ecc71' },
+  { icon: '🎯', text: 'Sweet spot for 15–30 sec videos — best balance of speed and accuracy.', color: '#e67e22' },
+  { icon: '🎯', text: 'Good for 30–60 sec videos — thorough analysis.', color: '#e67e22' },
+  { icon: '⚠️', text: 'Use for long videos (1 min+) only — slower, rarely more accurate for short clips.', color: '#e74c3c' },
+  { icon: '🐢', text: 'Overkill for most videos — very slow, similar accuracy to 40 frames. Not recommended.', color: '#e74c3c' },
+];
+
+function updateSeq(idx) {
+  const i = parseInt(idx);
+  const v = SEQ_VALUES[i];
+  document.getElementById('seq-val').textContent = v;
+  document.getElementById('{{ form.sequence_length.id_for_label }}').value = v;
+
+  const hint = SEQ_HINTS[i];
+  document.getElementById('seq-hint-icon').textContent = hint.icon;
+  document.getElementById('seq-hint-text').textContent = hint.text;
+  document.getElementById('seq-hint').style.borderColor = hint.color;
+  document.getElementById('seq-hint').style.background = hint.color + '11';
+}
+
+// Init slider default
+updateSeq(1);
+
+function onDragOver(e){e.preventDefault();document.getElementById('drop-zone').classList.add('over')}
+function onDragLeave(){document.getElementById('drop-zone').classList.remove('over')}
+function onDrop(e){e.preventDefault();onDragLeave();const f=e.dataTransfer.files[0];if(f)handleFile(f)}
+function onFileSelect(e){if(e.target.files[0])handleFile(e.target.files[0])}
+
+function handleFile(f) {
+  const ext = f.name.split('.').pop().toLowerCase();
+  const ok = ['mp4','avi','mkv','webm','mov','wmv','flv','3gp'].includes(ext);
+  if(!ok){showErr('Please select a valid video file (MP4, AVI, MKV, WebM, MOV)');return;}
+  selectedFile = f;
+  // Show preview
+  const src = document.getElementById('vid-src');
+  src.src = URL.createObjectURL(f);
+  document.getElementById('preview-vid').load();
+  document.getElementById('preview-wrap').style.display = 'block';
+  // Show seq + button
+  document.getElementById('seq-row').style.display = 'block';
+  document.getElementById('analyze-btn').style.display = 'block';
+  document.getElementById('err').style.display = 'none';
+}
+
+function showErr(msg){
+  const e=document.getElementById('err');
+  e.textContent='⚠ '+msg; e.style.display='block';
+}
+
+// On form submit, show loading animation
+document.getElementById('upload-form').addEventListener('submit', function(e) {
+  if(!selectedFile){e.preventDefault();showErr('Please select a video first.');return;}
+  document.getElementById('analyze-btn').disabled = true;
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('analyze-btn').style.display = 'none';
+  const steps = [
+    [0,'UPLOADING VIDEO…','Sending video to server'],
+    [20,'EXTRACTING FRAMES…','Reading video and sampling frames'],
+    [45,'DETECTING FACES…','Locating face regions in each frame'],
+    [70,'RUNNING INFERENCE…','3-Model ViT Ensemble analyzing frames'],
+    [90,'ALMOST DONE…','Computing final prediction'],
+  ];
+  let i=0;
+  function next(){
+    if(i>=steps.length)return;
+    const [pct,txt,sub]=steps[i++];
+    document.getElementById('load-txt').textContent=txt;
+    document.getElementById('load-sub').textContent=sub;
+    document.getElementById('progress-bar').style.width=pct+'%';
+    setTimeout(next, i===1?600:3000);
+  }
+  next();
+});
+
+// Scroll animations
+const obs = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{if(e.isIntersecting){e.target.style.opacity='1';e.target.style.transform='translateY(0)'}})
+},{threshold:0.1});
+document.querySelectorAll('.g-card,.step,.risk-card,.f-card').forEach(el=>{
+  el.style.opacity='0';el.style.transform='translateY(16px)';
+  el.style.transition='opacity 0.5s ease,transform 0.5s ease,background 0.2s';
+  obs.observe(el);
+});
+</script>
+{% endblock %}

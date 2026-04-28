@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+{% load static %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&family=Fraunces:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" href="{% static 'css/deeptrace.css' %}">
+    <title>DeepTrace — Deepfake Detection</title>
+</head>
+<body>
+<div class="grain"></div>
+<nav>
+    <a href="{% url 'ml_app:home' %}" class="nav-logo">DEEPTRACE</a>
+    <div class="nav-links">
+        <a href="{% url 'ml_app:home' %}">Video</a>
+        <a href="{% url 'ml_app:image_home' %}">Image</a>
+        <a href="#about">About</a>
+        <a href="#risks">Risks</a>
+        <a href="#safety">Stay Safe</a>
+        <a href="#future">Future</a>
+        <span class="nav-tag">AI DETECTOR</span>
+    </div>
+</nav>
+{% block content %}{% endblock %}
+<footer>
+    <div class="footer-logo">DEEPTRACE</div>
+    <div class="footer-txt">
+        AI-powered deepfake detection · 3-Model ViT Ensemble · Django · PyTorch<br/>
+        <span style="font-size:0.72rem;opacity:0.6">Results are probabilistic assessments, not legal evidence. &copy; {% now "Y" %}</span>
+    </div>
+</footer>
+<script src="{% static 'js/jquery-3.4.1.min.js' %}"></script>
+{% block js_scripts %}{% endblock %}
+</body>
+</html>

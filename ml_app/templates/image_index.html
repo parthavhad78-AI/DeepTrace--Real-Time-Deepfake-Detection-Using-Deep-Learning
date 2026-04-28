@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-left">
+    <div class="hero-eyebrow">Deepfake Intelligence Platform</div>
+    <h1 class="hero-title">Is this<br/><em>image</em><br/>real or fake?</h1>
+    <p class="hero-body">
+      Upload any photo and our ViT-based neural network will analyze
+      facial features to detect AI-generated or manipulated content with high accuracy.
+    </p>
+    <a href="#upload" class="hero-cta">Analyze an Image &rarr;</a>
+    <div style="margin-top:1.2rem;">
+      <a href="{% url 'ml_app:home' %}" style="font-family:'DM Mono',monospace;font-size:0.75rem;letter-spacing:1px;color:var(--ink2);text-decoration:none;">
+        &#8592; Switch to Video Detection
+      </a>
+    </div>
+  </div>
+
+  <div class="hero-right" id="upload">
+    <div class="upload-card">
+      <!-- Card header -->
+      <div style="padding:1.2rem 1.2rem 0;border-bottom:1px solid var(--border);padding-bottom:1rem">
+        <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:4px">Upload Image</div>
+        <div style="font-size:0.88rem;color:var(--ink2)">Supported: JPG, PNG, WEBP, BMP &mdash; max 100 MB</div>
+      </div>
+
+      <!-- Form -->
+      <form method="POST" enctype="multipart/form-data" id="upload-form">
+        {% csrf_token %}
+
+        {% if form.upload_image_file.errors %}
+          {% for err in form.upload_image_file.errors %}
+            <div class="dj-alert">&#9888; {{ err }}</div>
+          {% endfor %}
+        {% endif %}
+
+        <!-- Drop zone -->
+        <div class="drop-zone" id="drop-zone"
+             ondragover="onDragOver(event)"
+             ondragleave="onDragLeave()"
+             ondrop="onDrop(event)"
+             onclick="document.getElementById('file-input').click()">
+          <input type="file" id="file-input" name="{{ form.upload_image_file.html_name }}"
+                 accept="image/*" hidden onchange="onFileSelect(event)"/>
+          <div class="drop-icon">&#128247;</div>
+          <div class="drop-title">Drop image here</div>
+          <div class="drop-sub">or click to browse</div>
+          <div class="fmt-tags">
+            <span class="fmt">JPG</span>
+            <span class="fmt">PNG</span>
+            <span class="fmt">WEBP</span>
+            <span class="fmt">BMP</span>
+          </div>
+        </div>
+
+        <!-- Image preview -->
+        <div id="preview-wrap" style="display:none;margin:1rem 1.2rem;position:relative;">
+          <img id="preview-img" src="" alt="Preview"
+               style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:var(--bg2);"/>
+          <div class="preview-badge">IMAGE</div>
+        </div>
+
+        <!-- Analyze button -->
+        <button id="analyze-btn" type="submit" style="display:none;">ANALYZE IMAGE &rarr;</button>
+
+        <!-- Loading -->
+        <div id="loading" style="display:none;">
+          <div class="spin"></div>
+          <div class="load-txt" id="load-txt">UPLOADING…</div>
+          <div class="load-sub" id="load-sub">Please wait while we process your image</div>
+          <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
+
+        <!-- Error -->
+        <div id="err"></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- STATS BAR -->
+<div class="stats">
+  <div class="stat"><div class="stat-n">97%</div><div class="stat-l">Peak Accuracy</div></div>
+  <div class="stat"><div class="stat-n">3</div><div class="stat-l">AI Models (Ensemble)</div></div>
+  <div class="stat"><div class="stat-n">ViT</div><div class="stat-l">Model Architecture</div></div>
+  <div class="stat"><div class="stat-n">5</div><div class="stat-l">Image Formats</div></div>
+</div>
+
+<div class="divider"></div>
+
+<!-- HOW IT WORKS FOR IMAGES -->
+<div class="section">
+  <div class="section-tag">Section 01 — How image detection works</div>
+  <h2 class="section-h">What the model<br/>looks for.</h2>
+  <p class="section-p">
+    Our Vision Transformer (ViT) model is fine-tuned on thousands of real and AI-generated images.
+    It learns subtle inconsistencies in texture, lighting, skin detail, and facial geometry
+    that are invisible to the naked eye.
+  </p>
+  <div class="grid-3">
+    <div class="g-card"><div class="g-icon">🔬</div><div class="g-title">Texture Artifacts</div><div class="g-text">GAN-generated skin often has unnaturally smooth or repeating micro-texture patterns. The model has learned to flag these subtle inconsistencies.</div></div>
+    <div class="g-card"><div class="g-icon">💡</div><div class="g-title">Lighting Anomalies</div><div class="g-text">Deepfakes frequently show mismatched lighting between face and background, or physically impossible shadow directions.</div></div>
+    <div class="g-card"><div class="g-icon">👁️</div><div class="g-title">Eye & Teeth Detail</div><div class="g-text">Reflections in the eyes, teeth geometry, and the boundary between teeth and gums are common failure points in synthetic faces.</div></div>
+    <div class="g-card"><div class="g-icon">🧩</div><div class="g-title">Blending Boundaries</div><div class="g-text">Face-swap deepfakes often leave subtle edge artifacts where the synthetic face meets the original neck or hairline.</div></div>
+    <div class="g-card"><div class="g-icon">📐</div><div class="g-title">Facial Geometry</div><div class="g-text">Structural inconsistencies in face shape — ears, jaw alignment, or asymmetry — are tell-tale signs of AI generation.</div></div>
+    <div class="g-card"><div class="g-icon">🌈</div><div class="g-title">Color Distribution</div><div class="g-text">The frequency-domain color statistics of synthetic images differ measurably from photographs taken with real cameras.</div></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block js_scripts %}
+<script>
+let selectedFile = null;
+
+function onDragOver(e){ e.preventDefault(); document.getElementById('drop-zone').classList.add('over'); }
+function onDragLeave(){ document.getElementById('drop-zone').classList.remove('over'); }
+function onDrop(e){ e.preventDefault(); onDragLeave(); const f=e.dataTransfer.files[0]; if(f) handleFile(f); }
+function onFileSelect(e){ if(e.target.files[0]) handleFile(e.target.files[0]); }
+
+function handleFile(f) {
+  const ext = f.name.split('.').pop().toLowerCase();
+  const ok = ['jpg','jpeg','png','webp','bmp','tiff','tif'].includes(ext);
+  if(!ok){ showErr('Please select a valid image file (JPG, PNG, WEBP, BMP, TIFF)'); return; }
+  selectedFile = f;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    document.getElementById('preview-img').src = e.target.result;
+    document.getElementById('preview-wrap').style.display = 'block';
+  };
+  reader.readAsDataURL(f);
+  document.getElementById('analyze-btn').style.display = 'block';
+  document.getElementById('err').style.display = 'none';
+}
+
+function showErr(msg){
+  const e = document.getElementById('err');
+  e.textContent = '⚠ ' + msg;
+  e.style.display = 'block';
+}
+
+document.getElementById('upload-form').addEventListener('submit', function(e) {
+  if(!selectedFile){ e.preventDefault(); showErr('Please select an image first.'); return; }
+  document.getElementById('analyze-btn').disabled = true;
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('analyze-btn').style.display = 'none';
+  const steps = [
+    [0,  'UPLOADING IMAGE…',    'Sending image to server'],
+    [30, 'DETECTING FACES…',   'Locating face regions in the image'],
+    [60, 'RUNNING INFERENCE…', 'ViT model analyzing facial features'],
+    [90, 'ALMOST DONE…',       'Computing final prediction'],
+  ];
+  let i = 0;
+  function next(){
+    if(i >= steps.length) return;
+    const [pct, txt, sub] = steps[i++];
+    document.getElementById('load-txt').textContent = txt;
+    document.getElementById('load-sub').textContent = sub;
+    document.getElementById('progress-bar').style.width = pct + '%';
+    setTimeout(next, i===1 ? 500 : 2500);
+  }
+  next();
+});
+
+// Scroll animations
+const obs = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ e.target.style.opacity='1'; e.target.style.transform='translateY(0)'; } });
+},{threshold:0.1});
+document.querySelectorAll('.g-card,.step,.risk-card,.f-card').forEach(el=>{
+  el.style.opacity='0'; el.style.transform='translateY(16px)';
+  el.style.transition='opacity 0.5s ease,transform 0.5s ease,background 0.2s';
+  obs.observe(el);
+});
+</script>
+{% endblock %}

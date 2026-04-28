@@ -1,0 +1,254 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+
+<div class="predict-wrap">
+
+  {% if error %}
+  <div class="predict-header">
+    <div class="predict-tag">Analysis Error</div>
+    <h1 class="predict-title">Something went wrong</h1>
+  </div>
+  <div class="no-face-alert">&#9888; {{ error }}</div>
+  <a href="{% url 'ml_app:image_home' %}" class="back-btn">&#8592; Upload Another Image</a>
+
+  {% else %}
+
+  <div class="predict-header">
+    <div class="predict-tag">Analysis Complete</div>
+    <h1 class="predict-title">Detection Results</h1>
+  </div>
+
+  <!-- VERDICT CARD -->
+  <div class="predict-verdict {% if output == 'REAL' %}is-real{% elif output == 'FAKE' %}is-fake{% else %}is-uncertain{% endif %}">
+    <div class="big-verdict {% if output == 'REAL' %}real{% elif output == 'FAKE' %}fake{% else %}uncertain{% endif %}">
+      {% if output == 'REAL' %}&#10003; REAL
+      {% elif output == 'FAKE' %}&#9888; FAKE
+      {% else %}&#63; UNCERTAIN
+      {% endif %}
+    </div>
+    {% if output == 'UNCERTAIN' %}
+    <div style="font-size:0.85rem;color:var(--ink2);margin-bottom:1rem;">
+      Models disagree — leaning <strong>{{ leaning }}</strong> with {{ confidence }}% average confidence.
+      Manual review recommended.
+    </div>
+    {% endif %}
+    <div class="verdict-details">
+      <div class="vd-item"><strong id="conf-display">{{ confidence }}%</strong>CONFIDENCE</div>
+      <div class="vd-item">
+        <strong>{% if face_detected %}1{% else %}0{% endif %}</strong>FACE FOUND
+      </div>
+      <div class="vd-item"><strong>1</strong>IMAGE ANALYZED</div>
+      <div class="vd-item"><strong>3x ViT</strong>ENSEMBLE</div>
+    </div>
+
+    <!-- Confidence bars -->
+    <div style="margin-top:1.5rem">
+      <div class="bar-row">
+        <span class="bar-lbl">AUTHENTIC</span>
+        <div class="bar-track"><div class="bar-fill real" id="bar-real"></div></div>
+        <span class="bar-val" id="val-real"></span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl">DEEPFAKE</span>
+        <div class="bar-track"><div class="bar-fill fake" id="bar-fake"></div></div>
+        <span class="bar-val" id="val-fake"></span>
+      </div>
+    </div>
+
+    {% if not face_detected %}
+    <div style="margin-top:1rem;padding:0.6rem 1rem;background:rgba(255,200,0,0.08);border:1px solid rgba(255,200,0,0.25);border-radius:6px;font-size:0.82rem;color:var(--ink2);">
+      &#9888; No face was detected — the full image was analyzed instead of a cropped face region.
+      Results may be less accurate.
+    </div>
+    {% endif %}
+
+    {% if confidence < 75 %}
+    <div style="margin-top:1rem;padding:0.7rem 1rem;background:rgba(255,140,0,0.08);border:1px solid rgba(255,140,0,0.35);border-radius:6px;font-size:0.82rem;color:var(--ink2);">
+      &#9888; <strong>Low confidence — treat with caution.</strong> The models disagree or are uncertain.
+      This image may have subtle manipulation that is difficult to detect automatically.
+    </div>
+    {% endif %}
+
+    <div class="result-meta">&#9654; 3-Model Ensemble &middot; ViT deepfake classifiers</div>
+  </div>
+
+  <!-- ENSEMBLE BREAKDOWN -->
+  {% if model_results %}
+  <div style="margin-top:2rem;padding:1.5rem;background:var(--bg2);border:1px solid var(--border);border-radius:12px;">
+    <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:1.2rem;">
+      Model-by-Model Breakdown
+    </div>
+    {% for m in model_results %}
+    <div style="margin-bottom:1.2rem;padding-bottom:1.2rem;{% if not forloop.last %}border-bottom:1px solid var(--border);{% endif %}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+        <div style="font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--ink2);">{{ m.name }}</div>
+        <div style="font-weight:700;font-size:0.85rem;color:{% if m.label == 'REAL' %}var(--real,#1a7a4a){% else %}var(--fake,#c0392b){% endif %}">
+          {{ m.label }}
+        </div>
+      </div>
+      <div style="display:flex;gap:0.5rem;align-items:center;font-size:0.75rem;color:var(--ink2);">
+        <span style="width:70px;">AUTHENTIC</span>
+        <div style="flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+          <div style="width:{{ m.real_pct }}%;height:100%;background:#1a7a4a;border-radius:3px;"></div>
+        </div>
+        <span style="width:42px;text-align:right;">{{ m.real_pct }}%</span>
+      </div>
+      <div style="display:flex;gap:0.5rem;align-items:center;font-size:0.75rem;color:var(--ink2);margin-top:4px;">
+        <span style="width:70px;">DEEPFAKE</span>
+        <div style="flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+          <div style="width:{{ m.fake_pct }}%;height:100%;background:#c0392b;border-radius:3px;"></div>
+        </div>
+        <span style="width:42px;text-align:right;">{{ m.fake_pct }}%</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- IMAGE DISPLAY -->
+  <div class="frames-section" style="margin-top:2rem;">
+    <div style="display:flex;gap:1.5rem;flex-wrap:wrap;">
+
+      <!-- Original image -->
+      <div style="flex:1;min-width:220px;">
+        <h3 style="margin-bottom:0.8rem;">Original Image</h3>
+        <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2);">
+          <img src="{% static original_image %}"
+               alt="Original"
+               style="width:100%;max-height:340px;object-fit:contain;display:block;"/>
+        </div>
+        <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:1px;color:var(--ink2);margin-top:0.5rem;text-transform:uppercase;">
+          Source file
+        </div>
+      </div>
+
+      <!-- Face crop -->
+      {% if face_crop_image %}
+      <div style="flex:1;min-width:220px;">
+        <h3 style="margin-bottom:0.8rem;">Detected Face Region</h3>
+        <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2);">
+          <img src="{% static face_crop_image %}"
+               alt="Face crop"
+               style="width:100%;max-height:340px;object-fit:contain;display:block;"/>
+        </div>
+        <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:1px;color:var(--ink2);margin-top:0.5rem;text-transform:uppercase;">
+          Cropped &amp; analyzed region
+        </div>
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
+
+  <!-- ANALYSIS BREAKDOWN -->
+  <div style="margin-top:2.5rem;padding:1.5rem;background:var(--bg2);border:1px solid var(--border);border-radius:12px;">
+    <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:1rem;">Analysis Breakdown</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;">
+      <div>
+        <div style="font-size:0.75rem;color:var(--ink2);margin-bottom:4px;">VERDICT</div>
+        <div style="font-weight:700;font-size:1.1rem;color:{% if output == 'REAL' %}var(--real){% else %}var(--fake){% endif %}">
+          {{ output }}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:0.75rem;color:var(--ink2);margin-bottom:4px;">CONFIDENCE</div>
+        <div style="font-weight:700;font-size:1.1rem;">{{ confidence }}%</div>
+      </div>
+      <div>
+        <div style="font-size:0.75rem;color:var(--ink2);margin-bottom:4px;">FACE DETECTED</div>
+        <div style="font-weight:700;font-size:1.1rem;">{% if face_detected %}Yes{% else %}No{% endif %}</div>
+      </div>
+      <div>
+        <div style="font-size:0.75rem;color:var(--ink2);margin-bottom:4px;">MODEL</div>
+        <div style="font-weight:700;font-size:1.1rem;">3-Model Ensemble</div>
+      </div>
+    </div>
+  </div>
+
+  {% if output == 'FAKE' or output == 'UNCERTAIN' %}
+  <!-- WHAT TO DO SECTION -->
+  <div style="margin-top:2.5rem;padding:1.8rem;background:var(--bg2);border:1px solid var(--border);border-radius:12px;">
+    <div style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:0.4rem;">What to do next</div>
+    <h3 style="font-size:1.3rem;margin-bottom:0.4rem;">You found a deepfake. Here's how to handle it.</h3>
+    <p style="font-size:0.85rem;color:var(--ink2);margin-bottom:1.5rem;">Don't panic — finding a deepfake early means you can act on it. Here are the most important steps.</p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;">
+
+      <div style="padding:1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem;">🚫</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;">Don't Share It</div>
+        <div style="font-size:0.8rem;color:var(--ink2);">Sharing a deepfake — even to warn others — helps it spread. Screenshot the source URL instead and report it directly.</div>
+      </div>
+
+      <div style="padding:1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem;">📸</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;">Save the Evidence</div>
+        <div style="font-size:0.8rem;color:var(--ink2);">Take screenshots of the image, the account that posted it, and the URL. Deepfakes often get deleted quickly once reported.</div>
+      </div>
+
+      <div style="padding:1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem;">🚨</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;">Report the Content</div>
+        <div style="font-size:0.8rem;color:var(--ink2);">Report it to the platform where you found it (Instagram, Twitter, Facebook etc.) using their "Report" button. Most platforms take deepfakes seriously.</div>
+      </div>
+
+      <div style="padding:1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem;">👤</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;">If It's of Someone You Know</div>
+        <div style="font-size:0.8rem;color:var(--ink2);">Tell them privately and calmly. If the content is harmful or sexual in nature, they may want to contact local cybercrime authorities or a lawyer.</div>
+      </div>
+
+      <div style="padding:1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem;">🏛️</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;">Report to Authorities</div>
+        <div style="font-size:0.8rem;color:var(--ink2);">If the deepfake is being used to harass, defame, or harm someone, it may be illegal. File a complaint with your local cybercrime cell or police.</div>
+      </div>
+
+      <div style="padding:1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem;">💬</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;">Warn Others Responsibly</div>
+        <div style="font-size:0.8rem;color:var(--ink2);">If it's misinformation spreading publicly, inform people by describing what it is and linking to fact-checks — not by resharing the image itself.</div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:1.2rem;padding:0.8rem 1rem;background:rgba(255,140,0,0.07);border:1px solid rgba(255,140,0,0.25);border-radius:8px;font-size:0.78rem;color:var(--ink2);">
+      ⚠️ <strong>Remember:</strong> This tool provides an AI-based assessment and is not 100% accurate. If you are unsure, consider getting a second opinion from a digital forensics expert before taking serious action.
+    </div>
+  </div>
+  {% endif %}
+
+  <div style="display:flex;gap:1rem;margin-top:2rem;flex-wrap:wrap;">
+    <a href="{% url 'ml_app:image_home' %}" class="back-btn">&#8592; Analyze Another Image</a>
+    <a href="{% url 'ml_app:home' %}" class="back-btn" style="background:var(--bg2);color:var(--ink2);border:1px solid var(--border);">
+      &#127916; Switch to Video Detection
+    </a>
+  </div>
+
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block js_scripts %}
+<script>
+var output = "{{ output }}";
+var conf   = parseFloat("{{ confidence }}") || 0;
+
+var realPct = output === "REAL" ? conf : (100 - conf);
+var fakePct = output === "FAKE" ? conf : (100 - conf);
+
+var valReal = document.getElementById("val-real");
+var valFake = document.getElementById("val-fake");
+if(valReal) valReal.textContent = realPct.toFixed(1) + "%";
+if(valFake) valFake.textContent = fakePct.toFixed(1) + "%";
+
+requestAnimationFrame(function(){ requestAnimationFrame(function(){
+  var br = document.getElementById("bar-real");
+  var bf = document.getElementById("bar-fake");
+  if(br) br.style.width = realPct + "%";
+  if(bf) bf.style.width = fakePct + "%";
+}); });
+</script>
+{% endblock %}
